@@ -226,6 +226,59 @@ a.glass-pill:active {
   transform: scale(0.94);
 }
 
+/* Liquid glass PIN keypad button & tap ripple */
+.pin-glass-key {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 6px 18px -6px rgba(15, 23, 42, 0.1),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 2px rgba(15, 23, 42, 0.04);
+  transition:
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.2s ease,
+    box-shadow 0.22s ease;
+}
+
+.pin-glass-key:active:not(:disabled) {
+  transform: scale(0.91);
+  box-shadow:
+    0 2px 8px -2px rgba(16, 185, 129, 0.18),
+    inset 0 2px 4px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 2px rgba(16, 185, 129, 0.12);
+}
+
+.pin-glass-key-pop {
+  animation: pinLiquidSquish 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pin-glass-ripple {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  margin-left: -55px;
+  margin-top: -55px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(167, 243, 208, 0.48) 38%,
+    rgba(16, 185, 129, 0.16) 66%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.9);
+  animation: pinGlassRipple 0.52s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
 /* Tactile spring liquid micro-press for interactive buttons, chips, and tiles */
 .liquid-press {
   transition:
@@ -737,6 +790,39 @@ a.glass-chip:active {
   }
 }
 
+@keyframes pinLiquidSquish {
+  0% {
+    transform: scale(1);
+  }
+  26% {
+    transform: scale(0.9) scaleX(1.03) scaleY(0.94);
+    box-shadow:
+      0 2px 10px -2px rgba(16, 185, 129, 0.24),
+      inset 0 2px 6px rgba(255, 255, 255, 0.98),
+      inset 0 -1px 3px rgba(16, 185, 129, 0.18);
+  }
+  64% {
+    transform: scale(1.045);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pinGlassRipple {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.15);
+  }
+  55% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
 @keyframes shake {
   0%, 100% {
     transform: translateX(0);
@@ -795,7 +881,9 @@ a.glass-chip:active {
   .animate-liquid-enter,
   .animate-liquid-panel,
   .animate-liquid-pop,
-  .animate-shake {
+  .animate-shake,
+  .pin-glass-key-pop,
+  .pin-glass-ripple {
     animation: none !important;
   }
 }

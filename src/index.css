@@ -344,18 +344,126 @@ a.glass-chip:active {
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.84) 0%,
-    rgba(248, 252, 250, 0.76) 100%
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(248, 252, 250, 0.82) 100%
   );
   backdrop-filter: blur(28px) saturate(190%) brightness(1.03);
   -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.03);
-  border: 1px solid rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.94);
   box-shadow:
     0 16px 38px -8px rgba(15, 23, 42, 0.22),
     0 4px 12px -2px rgba(15, 23, 42, 0.08),
     0 0 0 0.5px rgba(15, 23, 42, 0.1),
     inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
     inset 0 -1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.glass-quickadd {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Bold, non-transparent surface on Quick-Add matching .glass-dock contour (no live backdrop-filter cost while morphing) */
+.glass-quickadd::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.99) 0%,
+    rgba(248, 252, 250, 0.97) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 1);
+  box-shadow:
+    0 16px 38px -8px rgba(15, 23, 42, 0.22),
+    0 4px 12px -2px rgba(15, 23, 42, 0.08),
+    0 0 0 0.5px rgba(15, 23, 42, 0.12),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 2px rgba(15, 23, 42, 0.05);
+}
+
+/* Seamless single-anchor morph: card shell contracts straight into the floating + pill (pure GPU transform/opacity) */
+.quickadd-float-motion {
+  transform-origin: calc(100% - 30px) calc(100% - 30px);
+  will-change: transform, opacity;
+  transition:
+    transform 380ms cubic-bezier(0.22, 1.14, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.quickadd-float-motion[data-hidden='true'] {
+  opacity: 0;
+  transform: translate3d(8px, 2px, 0) scale(0.22);
+  pointer-events: none;
+  transition:
+    transform 260ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 150ms ease-out 70ms;
+}
+
+.quickadd-inner-motion {
+  will-change: transform, opacity;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 80ms,
+    opacity 200ms ease-out 80ms;
+}
+
+.quickadd-float-motion[data-hidden='true'] .quickadd-inner-motion {
+  opacity: 0;
+  transform: translate3d(12px, 0, 0) scale(0.96);
+  transition:
+    transform 120ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 100ms ease-out;
+}
+
+/* Compact 44px floating + pill: static radius/shadow + compositor-only transform/opacity motion (60fps safe) */
+.quickadd-fab-motion {
+  border-radius: 22px;
+  will-change: transform, opacity;
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.92);
+  pointer-events: none;
+  box-shadow:
+    0 12px 28px -6px rgba(5, 150, 105, 0.44),
+    0 4px 12px -2px rgba(15, 23, 42, 0.16),
+    0 0 0 1px rgba(255, 255, 255, 0.9);
+  transition:
+    transform 380ms cubic-bezier(0.22, 1.14, 0.36, 1),
+    opacity 90ms ease-out 230ms;
+}
+
+.quickadd-fab-motion[data-visible='true'] {
+  opacity: 1;
+  transform: translate3d(8px, 2px, 0) scale(1);
+  pointer-events: auto;
+  transition:
+    transform 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 50ms linear;
+}
+
+.quickadd-fab-motion[data-visible='true']:active {
+  transform: translate3d(8px, 2px, 0) scale(0.92);
+}
+
+/* Lightweight GPU-composited atmospheric scrim behind bottom dock & quick-add gap (no stacked blur/mask pass) */
+.bottom-dock-scrim {
+  transform-origin: 50% 100%;
+  will-change: transform;
+  transition: transform 380ms cubic-bezier(0.22, 1.14, 0.36, 1);
+  background: linear-gradient(
+    to top,
+    rgba(242, 246, 243, 0.99) 0%,
+    rgba(242, 246, 243, 0.94) 68%,
+    rgba(242, 246, 243, 0.72) 82%,
+    rgba(242, 246, 243, 0) 100%
+  );
+}
+
+.bottom-dock-scrim[data-compact='true'] {
+  transform: scaleY(0.76);
+  transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* Overhanging liquid glass droplet sitting ABOVE the icons */
@@ -671,6 +779,12 @@ a.glass-chip:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .quickadd-float-motion,
+  .quickadd-inner-motion,
+  .quickadd-fab-motion,
+  .bottom-dock-scrim {
+    transition: none !important;
+  }
   .liquid-blob-1,
   .liquid-blob-2,
   .liquid-blob-3,

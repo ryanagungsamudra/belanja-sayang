@@ -156,35 +156,135 @@ export function App() {
   )
   const tabScrollYRef = useRef<Partial<Record<AppTab, number>>>({})
 
+  const [quickAddFocused, setQuickAddFocused] = useState(false)
+  const [quickAddExpanded, setQuickAddExpanded] = useState(false)
+  const [quickAddScrollHidden, setQuickAddScrollHidden] = useState(false)
+  const quickAddContainerRef = useRef<HTMLDivElement | null>(null)
+  const quickAddBlurTimerRef = useRef<number | null>(null)
+  const quickAddScrollIdleTimerRef = useRef<number | null>(null)
+  const lastScrollYRef = useRef<number>(
+    typeof window !== 'undefined' ? window.scrollY : 0,
+  )
+  const ignoreScrollUntilRef = useRef<number>(0)
+  const quickAddFocusedRef = useRef(false)
+  const quickAddExpandedRef = useRef(false)
+  const quickAddScrollHiddenRef = useRef(false)
+
+  const revealQuickAddNow = useCallback(() => {
+    if (quickAddScrollIdleTimerRef.current) {
+      window.clearTimeout(quickAddScrollIdleTimerRef.current)
+      quickAddScrollIdleTimerRef.current = null
+    }
+    quickAddScrollHiddenRef.current = false
+    setQuickAddScrollHidden(false)
+  }, [])
+
   const selectTab = useCallback(
     (nextTab: AppTab) => {
       if (nextTab === activeTab) return
       if (typeof window !== 'undefined') {
         tabScrollYRef.current[activeTab] = window.scrollY
       }
+      if (quickAddScrollIdleTimerRef.current) {
+        window.clearTimeout(quickAddScrollIdleTimerRef.current)
+        quickAddScrollIdleTimerRef.current = null
+      }
+      quickAddScrollHiddenRef.current = false
+      setQuickAddScrollHidden(false)
       setActiveTab(nextTab)
     },
     [activeTab],
   )
 
+  const vp = useVisualViewport(!store.isLocked && activeTab === 'keranjang')
+
+  useEffect(() => {
+    quickAddFocusedRef.current = quickAddFocused
+  }, [quickAddFocused])
+
+  useEffect(() => {
+    quickAddExpandedRef.current = quickAddExpanded
+  }, [quickAddExpanded])
+
+  useEffect(() => {
+    quickAddScrollHiddenRef.current = quickAddScrollHidden
+  }, [quickAddScrollHidden])
+
   useLayoutEffect(() => {
     if (typeof window === 'undefined') return
     const targetY = tabScrollYRef.current[activeTab] ?? 0
+    ignoreScrollUntilRef.current = performance.now() + 260
+    lastScrollYRef.current = targetY
+    if (quickAddScrollIdleTimerRef.current) {
+      window.clearTimeout(quickAddScrollIdleTimerRef.current)
+      quickAddScrollIdleTimerRef.current = null
+    }
     window.scrollTo(0, targetY)
   }, [activeTab])
-
-  const vp = useVisualViewport(!store.isLocked && activeTab === 'keranjang')
-  const [quickAddFocused, setQuickAddFocused] = useState(false)
-  const quickAddContainerRef = useRef<HTMLDivElement | null>(null)
-  const quickAddBlurTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     return () => {
       if (quickAddBlurTimerRef.current) {
         window.clearTimeout(quickAddBlurTimerRef.current)
       }
+      if (quickAddScrollIdleTimerRef.current) {
+        window.clearTimeout(quickAddScrollIdleTimerRef.current)
+      }
     }
   }, [])
+
+  // Hide the floating quick-add bar while scrolling on Keranjang, and show it once scrolling settles
+  useEffect(() => {
+    if (store.isLocked || activeTab !== 'keranjang' || typeof window === 'undefined') {
+      return
+    }
+
+    lastScrollYRef.current = window.scrollY
+
+    const handleScroll = () => {
+      const now = performance.now()
+      const currentY = window.scrollY
+      if (now < ignoreScrollUntilRef.current) {
+        lastScrollYRef.current = currentY
+        return
+      }
+
+      if (quickAddFocusedRef.current || quickAddExpandedRef.current) {
+        lastScrollYRef.current = currentY
+        return
+      }
+
+      // Require >= 10px intentional movement to initiate hide (prevents tap/bounce flicker),
+      // while resetting idle timer on any movement once already hidden
+      const delta = Math.abs(currentY - lastScrollYRef.current)
+      if (!quickAddScrollHiddenRef.current && delta < 10) {
+        return
+      }
+      lastScrollYRef.current = currentY
+
+      if (!quickAddScrollHiddenRef.current) {
+        quickAddScrollHiddenRef.current = true
+        setQuickAddScrollHidden(true)
+      }
+      if (quickAddScrollIdleTimerRef.current) {
+        window.clearTimeout(quickAddScrollIdleTimerRef.current)
+      }
+      quickAddScrollIdleTimerRef.current = window.setTimeout(() => {
+        quickAddScrollIdleTimerRef.current = null
+        quickAddScrollHiddenRef.current = false
+        setQuickAddScrollHidden(false)
+      }, 450)
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      if (quickAddScrollIdleTimerRef.current) {
+        window.clearTimeout(quickAddScrollIdleTimerRef.current)
+        quickAddScrollIdleTimerRef.current = null
+      }
+    }
+  }, [activeTab, store.isLocked])
 
   // Remember the user's last active tab across reloads
   useEffect(() => {
@@ -569,6 +669,12 @@ export function App() {
 
   const showQuickAddFloatingAboveKeyboard =
     activeTab === 'keranjang' && quickAddFocused && vp.keyboardOpen
+  const isQuickAddScrollHidden =
+    activeTab === 'keranjang' &&
+    !store.isLocked &&
+    quickAddScrollHidden &&
+    !quickAddFocused &&
+    !quickAddExpanded
 
   return (
     <div className="liquid-shell w-full max-w-md mx-auto min-h-dvh overflow-x-clip shadow-2xl shadow-slate-900/12 flex flex-col relative">
@@ -594,7 +700,9 @@ export function App() {
       {/* Main Scrollable Content */}
       <main
         key={activeTab}
-        className="relative z-10 flex-1 w-full min-w-0 px-3.5 pt-3 pb-6 space-y-3.5 animate-tab-fade"
+        className={`relative z-10 flex-1 w-full min-w-0 px-3.5 pt-3 space-y-3.5 animate-tab-fade ${
+          activeTab === 'keranjang' ? 'pb-[126px]' : 'pb-6'
+        }`}
       >
         {activeTab === 'keranjang' && (
           <Suspense fallback={null}>
@@ -771,6 +879,8 @@ export function App() {
             if (quickAddBlurTimerRef.current) {
               window.clearTimeout(quickAddBlurTimerRef.current)
             }
+            quickAddScrollHiddenRef.current = false
+            setQuickAddScrollHidden(false)
             setQuickAddFocused(true)
           }
         }}
@@ -792,20 +902,45 @@ export function App() {
               }
             : undefined
         }
-        className="sticky bottom-0 z-30 w-full min-w-0 max-w-full"
+        className={`sticky bottom-0 z-30 w-full min-w-0 max-w-full ${
+          showQuickAddFloatingAboveKeyboard ? '' : 'pointer-events-none'
+        }`}
       >
+        {!showQuickAddFloatingAboveKeyboard && (
+          <div
+            aria-hidden="true"
+            data-compact={
+              activeTab === 'keranjang' && !isQuickAddScrollHidden
+                ? 'false'
+                : 'true'
+            }
+            className="bottom-dock-scrim pointer-events-none absolute inset-x-0 -top-7 bottom-0 z-0"
+          />
+        )}
         {activeTab === 'keranjang' && (
-          <Suspense fallback={null}>
-            <BottomQuickAdd
-              stores={store.stores}
-              categories={store.categories}
-              frequentChips={store.topFrequentChips}
-              productRefs={store.productRefs}
-              defaultStore={null}
-              resolveDetectedCategory={store.resolveDetectedCategory}
-              onAddItem={handleAddItem}
-            />
-          </Suspense>
+          <div
+            className={
+              showQuickAddFloatingAboveKeyboard
+                ? 'w-full min-w-0 max-w-full'
+                : 'pointer-events-none absolute inset-x-0 bottom-[calc(100%-6px)] z-10'
+            }
+          >
+            <Suspense fallback={null}>
+              <BottomQuickAdd
+                stores={store.stores}
+                categories={store.categories}
+                frequentChips={store.topFrequentChips}
+                productRefs={store.productRefs}
+                defaultStore={null}
+                floating={!showQuickAddFloatingAboveKeyboard}
+                hiddenWhileScrolling={isQuickAddScrollHidden}
+                onExpandedChange={setQuickAddExpanded}
+                onRequestReveal={revealQuickAddNow}
+                resolveDetectedCategory={store.resolveDetectedCategory}
+                onAddItem={handleAddItem}
+              />
+            </Suspense>
+          </div>
         )}
         {!showQuickAddFloatingAboveKeyboard && (
           <BottomNav

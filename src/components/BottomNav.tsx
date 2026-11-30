@@ -359,7 +359,7 @@ export const BottomNav = memo(function BottomNav({
   )
 
   return (
-    <div className="w-full min-w-0 px-3.5 pt-2 pb-[max(14px,calc(env(safe-area-inset-bottom,0px)-14px))] bg-gradient-to-t from-[#f2f6f3]/90 via-[#f2f6f3]/50 to-transparent pointer-events-none">
+    <div className="relative z-20 w-full min-w-0 px-3.5 pt-3 pb-[max(14px,calc(env(safe-area-inset-bottom,0px)-14px))] pointer-events-none">
       <nav
         ref={dockRef}
         aria-label="Navigasi Utama"

@@ -21,6 +21,7 @@ import { formatRupiah } from './lib/format'
 import {
   formatMonthLabel,
   formatPurchaseChip,
+  formatShortDateLabel,
   getCurrentMonthKey,
   getTodayDateKey,
   resolvePurchaseDateKey,
@@ -1285,6 +1286,18 @@ export function App() {
                 store.findProductRefByName(entry.productName)
               if (ref) {
                 handleEditPurchase(ref, entry)
+              }
+            }}
+            onMovePurchasesDate={(fromDateKey, toDateKey) => {
+              const movedCount = store.movePurchasesDate(fromDateKey, toDateKey)
+              if (movedCount > 0) {
+                store.setSelectedMonth(toDateKey.slice(0, 7))
+                if (activeDateFilter === fromDateKey) {
+                  setActiveDateFilter(toDateKey)
+                }
+                showToast(
+                  `${movedCount} transaksi dipindah ke ${formatShortDateLabel(toDateKey)}`,
+                )
               }
             }}
           />

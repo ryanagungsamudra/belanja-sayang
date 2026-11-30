@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  CalendarRange,
   ChevronLeft,
   ChevronRight,
   ReceiptText,
@@ -12,6 +13,7 @@ import {
   formatFullDateLabel,
   formatMonthLabel,
   formatPurchaseChip,
+  formatShortDateLabel,
   getTodayDateKey,
   resolvePurchaseDateKey,
   shiftMonthKey,
@@ -47,6 +49,7 @@ interface LiquidDatePickerModalProps {
   onSelectMonthOnly: (monthKey: string) => void
   onSelectDateFilter: (monthKey: string, dateKey: string) => void
   onInspectPurchase?: (entry: MonthlyPurchaseEntry) => void
+  onMovePurchasesDate?: (fromDateKey: string, toDateKey: string) => void
 }
 
 export function LiquidDatePickerModal({
@@ -59,6 +62,7 @@ export function LiquidDatePickerModal({
   onSelectMonthOnly,
   onSelectDateFilter,
   onInspectPurchase,
+  onMovePurchasesDate,
 }: LiquidDatePickerModalProps) {
   const [todayKey] = useState<string>(() => getTodayDateKey())
   const todayYear = Number(todayKey.slice(0, 4)) || 2026
@@ -116,6 +120,35 @@ export function LiquidDatePickerModal({
   }, [activeDateFilter, entriesByDate, selectedMonth, todayKey])
 
   const [previewDate, setPreviewDate] = useState<string>(defaultPreviewDate)
+  const [moveFromDate, setMoveFromDate] = useState<string | null>(null)
+  const [moveTargetDate, setMoveTargetDate] = useState<string | null>(null)
+
+  const moveFromCount = useMemo(
+    () => (moveFromDate ? (entriesByDate.get(moveFromDate)?.length ?? 0) : 0),
+    [entriesByDate, moveFromDate],
+  )
+
+  const cancelMoveMode = () => {
+    setMoveFromDate(null)
+    setMoveTargetDate(null)
+  }
+
+  const handleConfirmMoveDate = () => {
+    if (
+      !moveFromDate ||
+      !moveTargetDate ||
+      moveTargetDate === moveFromDate ||
+      entriesByDate.has(moveTargetDate)
+    ) {
+      return
+    }
+    onMovePurchasesDate?.(moveFromDate, moveTargetDate)
+    const nextMonth = moveTargetDate.slice(0, 7)
+    setViewMonth(nextMonth)
+    setViewYear(Number(nextMonth.split('-')[0]) || viewYear)
+    setPreviewDate(moveTargetDate)
+    cancelMoveMode()
+  }
 
   const handleShiftViewMonth = (delta: number) => {
     const nextMonth = shiftMonthKey(viewMonth, delta)
@@ -127,16 +160,24 @@ export function LiquidDatePickerModal({
         latest = dk
       }
     }
-    setPreviewDate(
-      latest ?? (todayKey.startsWith(nextMonth) ? todayKey : `${nextMonth}-01`),
-    )
+    if (!moveFromDate) {
+      setPreviewDate(
+        latest ?? (todayKey.startsWith(nextMonth) ? todayKey : `${nextMonth}-01`),
+      )
+    }
   }
 
   const handleJumpToday = () => {
     const todayMonth = todayKey.slice(0, 7)
     setViewMonth(todayMonth)
     setViewYear(Number(todayMonth.split('-')[0]))
-    setPreviewDate(todayKey)
+    if (moveFromDate) {
+      if (todayKey !== moveFromDate && !entriesByDate.has(todayKey)) {
+        setMoveTargetDate(todayKey)
+      }
+    } else {
+      setPreviewDate(todayKey)
+    }
   }
 
   const handlePickMonthFromGrid = (monthIndex: number) => {
@@ -148,9 +189,11 @@ export function LiquidDatePickerModal({
         latest = dk
       }
     }
-    setPreviewDate(
-      latest ?? (todayKey.startsWith(nextMonth) ? todayKey : `${nextMonth}-01`),
-    )
+    if (!moveFromDate) {
+      setPreviewDate(
+        latest ?? (todayKey.startsWith(nextMonth) ? todayKey : `${nextMonth}-01`),
+      )
+    }
     setMode('calendar')
   }
 
@@ -250,7 +293,7 @@ export function LiquidDatePickerModal({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <LiquidSegmentedTabs
+          <LiquidSegmentedTabs<'calendar' | 'month'>
             ariaLabel="Mode Kalender"
             size="sm"
             className="w-[136px]"
@@ -313,6 +356,50 @@ export function LiquidDatePickerModal({
               </button>
             </div>
 
+            {/* Move-Date Target Picker Banner (when moving transactions) */}
+            {moveFromDate && (
+              <div
+                data-testid="dp-move-date-banner"
+                className="glass-chip rounded-2xl px-3 py-2.5 border border-emerald-300/80 bg-emerald-50/75 flex items-center justify-between gap-2 animate-liquid-panel"
+              >
+                <div className="min-w-0">
+                  <p className="text-[11px] font-extrabold text-emerald-900 truncate">
+                    {moveTargetDate
+                      ? `Pindah ${moveFromCount} item: ${formatShortDateLabel(moveFromDate)} → ${formatShortDateLabel(moveTargetDate)}`
+                      : `Pilih tanggal tujuan di kalender`}
+                  </p>
+                  <p className="text-[10px] font-semibold text-emerald-700/85 truncate">
+                    {moveTargetDate
+                      ? 'Ketuk Pindah untuk simpan atau pilih tanggal lain'
+                      : `Dari ${formatShortDateLabel(moveFromDate)} (${moveFromCount} transaksi)`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="dp-move-date-confirm"
+                    disabled={
+                      !moveTargetDate ||
+                      moveTargetDate === moveFromDate ||
+                      entriesByDate.has(moveTargetDate)
+                    }
+                    onClick={handleConfirmMoveDate}
+                    className="min-h-8 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Pindah
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="dp-move-date-cancel"
+                    onClick={cancelMoveMode}
+                    className="min-h-8 px-2 rounded-xl bg-white/80 hover:bg-white text-slate-600 text-xs font-bold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Weekday Header */}
             <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-400 uppercase tracking-wide">
               {WEEKDAYS_ID.map((day) => (
@@ -323,32 +410,52 @@ export function LiquidDatePickerModal({
             {/* 7-Column Liquid Glass Calendar Grid */}
             <div className="grid grid-cols-7 gap-1.5">
               {calendarCells.map((cell) => {
-                if (cell.empty) {
+                if (cell.empty || !('dateKey' in cell)) {
                   return <div key={cell.key} />
                 }
-                const isSelected = previewDate === cell.dateKey
-                const isToday = cell.dateKey === todayKey
-                const hasPurchases = cell.count > 0
+                const { dateKey, day, total, storeColors, count } = cell
+                const isMoveSource = moveFromDate === dateKey
+                const isMoveTarget = moveTargetDate === dateKey
+                const isSelected = moveFromDate
+                  ? isMoveTarget
+                  : previewDate === dateKey
+                const isToday = dateKey === todayKey
+                const hasPurchases = count > 0
+                const isMoveDisabled =
+                  Boolean(moveFromDate) && (isMoveSource || hasPurchases)
 
                 return (
                   <button
                     key={cell.key}
                     type="button"
-                    data-testid={`dp-day-${cell.dateKey}`}
+                    data-testid={`dp-day-${dateKey}`}
                     aria-pressed={isSelected}
-                    onClick={() => setPreviewDate(cell.dateKey)}
-                    className={`min-h-[48px] rounded-2xl py-1 px-0.5 flex flex-col items-center justify-center liquid-press cursor-pointer ${
-                      isSelected
-                        ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-300/60'
-                        : hasPurchases
-                          ? 'glass-chip text-slate-900 hover:bg-emerald-50/80'
-                          : isToday
-                            ? 'border border-dashed border-emerald-500 bg-emerald-50/45 text-emerald-700'
-                            : 'text-slate-500 hover:bg-white/70'
+                    disabled={isMoveDisabled}
+                    onClick={() => {
+                      if (moveFromDate) {
+                        if (!isMoveDisabled) {
+                          setMoveTargetDate(dateKey)
+                        }
+                      } else {
+                        setPreviewDate(dateKey)
+                      }
+                    }}
+                    className={`min-h-[48px] rounded-2xl py-1 px-0.5 flex flex-col items-center justify-center liquid-press ${
+                      isMoveSource
+                        ? 'border-2 border-dashed border-amber-500 bg-amber-50/75 text-amber-800 opacity-75 cursor-not-allowed'
+                        : isMoveDisabled
+                          ? 'glass-chip text-slate-400 opacity-40 cursor-not-allowed'
+                          : isSelected
+                            ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-300/60 cursor-pointer'
+                            : hasPurchases
+                              ? 'glass-chip text-slate-900 hover:bg-emerald-50/80 cursor-pointer'
+                              : isToday
+                                ? 'border border-dashed border-emerald-500 bg-emerald-50/45 text-emerald-700 cursor-pointer'
+                                : 'text-slate-500 hover:bg-white/70 cursor-pointer'
                     }`}
                   >
                     <span className="text-[12px] font-extrabold leading-none tabular-nums">
-                      {cell.day}
+                      {day}
                     </span>
                     {hasPurchases ? (
                       <>
@@ -357,12 +464,12 @@ export function LiquidDatePickerModal({
                             isSelected ? 'text-emerald-100' : 'text-emerald-700'
                           }`}
                         >
-                          {cell.total > 0
-                            ? formatCompactRupiahShort(cell.total)
-                            : `${cell.count}x`}
+                          {total > 0
+                            ? formatCompactRupiahShort(total)
+                            : `${count}x`}
                         </span>
                         <span className="flex items-center gap-0.5 mt-0.5">
-                          {cell.storeColors.map((col) => (
+                          {storeColors.map((col) => (
                             <span
                               key={col}
                               className="w-1.5 h-1.5 rounded-full"
@@ -465,6 +572,26 @@ export function LiquidDatePickerModal({
                       )
                     })}
                   </div>
+
+                  {/* Bulk Move Date via Calendar Grid */}
+                  {onMovePurchasesDate && !moveFromDate && (
+                    <div className="border-t border-slate-900/6 pt-2">
+                      <button
+                        type="button"
+                        data-testid="dp-move-date-trigger"
+                        onClick={() => {
+                          setMoveFromDate(previewDate)
+                          setMoveTargetDate(null)
+                        }}
+                        className="w-full min-h-9 px-3 rounded-xl bg-white/80 hover:bg-white border border-white text-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 liquid-press cursor-pointer"
+                      >
+                        <CalendarRange className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>
+                          Pindahkan semua ({previewEntries.length} item) ke tanggal lain
+                        </span>
+                      </button>
+                    </div>
+                  )}
 
                   {/* Apply Actions */}
                   <div className="grid grid-cols-2 gap-2 pt-1">

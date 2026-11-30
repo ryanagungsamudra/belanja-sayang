@@ -21,6 +21,7 @@ import {
   getTodayDateKey,
   isValidDateKey,
   parseMonthlyNoteText,
+  resolvePurchaseDateKey,
   shiftMonthKey,
 } from '../lib/noteParser'
 import {
@@ -1192,6 +1193,37 @@ export function useMarketStore(
     [],
   )
 
+  const movePurchasesDate = useCallback(
+    (fromDateKey: string, toDateKey: string): number => {
+      if (
+        !isValidDateKey(fromDateKey) ||
+        !isValidDateKey(toDateKey) ||
+        fromDateKey === toDateKey
+      ) {
+        return 0
+      }
+      const nextMonthKey = toDateKey.slice(0, 7)
+      const now = Date.now()
+      let movedCount = 0
+
+      setMonthlyPurchases((prev) =>
+        prev.map((entry) => {
+          if (resolvePurchaseDateKey(entry) !== fromDateKey) return entry
+          movedCount += 1
+          return {
+            ...entry,
+            monthKey: nextMonthKey,
+            purchasedDate: toDateKey,
+            updatedAt: now,
+          }
+        }),
+      )
+
+      return movedCount
+    },
+    [],
+  )
+
   const deletePurchaseEntry = useCallback((entryId: string) => {
     setMonthlyPurchases((prev) => prev.filter((e) => e.id !== entryId))
     triggerHaptic(12)
@@ -2203,6 +2235,7 @@ export function useMarketStore(
     clearBoughtItems,
     addPurchaseEntry,
     updatePurchaseEntry,
+    movePurchasesDate,
     deletePurchaseEntry,
     importNoteText,
     upsertProductRef,

@@ -1,5 +1,5 @@
 import { ReceiptText, Trash2, X } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GlassSheetModal } from './GlassSheetModal'
 import { LiquidMiniDatePicker } from './LiquidMiniDatePicker'
 import { formatIdrInput, formatRupiah, parseIdrInput } from '../lib/format'
@@ -29,6 +29,9 @@ interface PurchaseEntryModalProps {
   stores: StoreConfig[]
   monthKey: string
   monthLabel: string
+  autoFocusPrice?: boolean
+  requirePrice?: boolean
+  initialStoreOverride?: StoreSource
   onClose: () => void
   onAdd: (
     store: StoreSource,
@@ -53,6 +56,9 @@ export function PurchaseEntryModal({
   stores,
   monthKey,
   monthLabel,
+  autoFocusPrice = false,
+  requirePrice = false,
+  initialStoreOverride,
   onClose,
   onAdd,
   onUpdate,
@@ -60,13 +66,16 @@ export function PurchaseEntryModal({
 }: PurchaseEntryModalProps) {
   const initialStore: StoreSource =
     editingEntry?.store ??
+    initialStoreOverride ??
     productRef?.preferredStore ??
     stores[0]?.id ??
     'hypermart'
   const initialPrice =
     editingEntry !== null
       ? editingEntry.price
-      : productRef?.prices[initialStore]?.price ?? 0
+      : requirePrice
+        ? 0
+        : productRef?.prices[initialStore]?.price ?? 0
   const initialDate = editingEntry
     ? resolvePurchaseDateKey(editingEntry)
     : monthKey === getCurrentMonthKey()
@@ -80,6 +89,16 @@ export function PurchaseEntryModal({
   )
   const [qtyNote, setQtyNote] = useState(editingEntry?.qtyNote ?? '')
   const [purchasedDate, setPurchasedDate] = useState(initialDate)
+  const [priceError, setPriceError] = useState('')
+  const priceInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    if (!isOpen || !autoFocusPrice || !productRef) return
+    const raf = window.requestAnimationFrame(() => {
+      priceInputRef.current?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(raf)
+  }, [autoFocusPrice, isOpen, productRef])
 
   if (!isOpen || !productRef) return null
 
@@ -89,6 +108,7 @@ export function PurchaseEntryModal({
     if (parsed) {
       setStore(parsed.store)
       setPriceText(parsed.price > 0 ? formatIdrInput(parsed.price) : '')
+      if (parsed.price > 0) setPriceError('')
       if (parsed.qtyNote !== undefined) {
         setQtyNote(parsed.qtyNote)
       }
@@ -97,7 +117,7 @@ export function PurchaseEntryModal({
 
   const handleStorePick = (nextStore: StoreSource) => {
     setStore(nextStore)
-    if (!editingEntry && !shorthand) {
+    if (!editingEntry && !shorthand && !requirePrice) {
       const refPrice = productRef.prices[nextStore]?.price
       if (refPrice && refPrice > 0) {
         setPriceText(formatIdrInput(refPrice))
@@ -118,6 +138,11 @@ export function PurchaseEntryModal({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
+    if (requirePrice && numericPrice <= 0) {
+      setPriceError('Harga wajib diisi')
+      priceInputRef.current?.focus({ preventScroll: true })
+      return
+    }
     const cleanDate = purchasedDate.trim() || undefined
     if (editingEntry) {
       onUpdate(
@@ -239,18 +264,37 @@ export function PurchaseEntryModal({
               <label className="text-xs font-bold text-stone-500 uppercase tracking-wide">
                 Harga (Rp)
               </label>
-              <div className="flex items-center gap-1.5 min-h-12 px-3 rounded-xl bg-white border border-stone-300 focus-within:border-emerald-600">
+              <div
+                className={`flex items-center gap-1.5 min-h-12 px-3 rounded-xl bg-white border ${
+                  priceError
+                    ? 'border-rose-400 focus-within:border-rose-600'
+                    : 'border-stone-300 focus-within:border-emerald-600'
+                }`}
+              >
                 <span className="text-xs font-bold text-stone-400">Rp</span>
                 <input
+                  ref={priceInputRef}
                   type="text"
                   inputMode="numeric"
+                  autoFocus={autoFocusPrice}
                   data-testid="purchase-price-input"
                   value={priceText}
-                  onChange={(e) => setPriceText(formatIdrInput(e.target.value))}
+                  onChange={(e) => {
+                    setPriceError('')
+                    setPriceText(formatIdrInput(e.target.value))
+                  }}
                   placeholder="13.000"
                   className="w-full min-w-0 bg-transparent text-base font-bold text-slate-900 outline-none tabular-nums"
                 />
               </div>
+              {priceError && (
+                <p
+                  data-testid="purchase-price-error"
+                  className="text-[11px] font-semibold text-rose-600"
+                >
+                  {priceError}
+                </p>
+              )}
             </div>
 
             <div className="col-span-2 space-y-1.5">

@@ -17,6 +17,8 @@ interface CategoryGroupProps {
   categoryConfig: CategoryConfig
   items: MarketItem[]
   stores: StoreConfig[]
+  highlightedItemId?: string | null
+  highlightTone?: 'success' | 'error'
   onToggleBought: (id: string) => void
   onAssignStore: (id: string, storeId: StoreSource | null) => void
   onOpenManageStores: () => void
@@ -28,6 +30,8 @@ export function CategoryGroup({
   categoryConfig,
   items,
   stores,
+  highlightedItemId,
+  highlightTone = 'success',
   onToggleBought,
   onAssignStore,
   onOpenManageStores,
@@ -61,9 +65,19 @@ export function CategoryGroup({
         {items.map((item) => {
           const storeCfg = findStore(stores, item.store)
           const isPickingStore = pickingItemId === item.id
+          const isHighlighted = item.id === highlightedItemId
+          const highlightClass = isHighlighted
+            ? highlightTone === 'error'
+              ? 'animate-item-highlight-error'
+              : 'animate-item-highlight'
+            : ''
 
           return (
-            <div key={item.id} className="transition-colors">
+            <div
+              key={item.id}
+              data-item-id={item.id}
+              className={`scroll-mt-24 scroll-mb-32 transition-colors ${highlightClass}`}
+            >
               <div
                 role="button"
                 tabIndex={0}

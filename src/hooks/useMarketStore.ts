@@ -901,11 +901,26 @@ export function useMarketStore(
   const toggleBought = useCallback(
     (
       id: string,
-    ): {
-      bought: true
-      purchaseEntry: MonthlyPurchaseEntry
-      productRef: ProductReference
-    } | null => {
+      override?: {
+        store: StoreSource
+        price: number
+        qtyNote?: string
+        purchasedDate?: string
+      },
+    ):
+      | {
+          bought: true
+          purchaseEntry: MonthlyPurchaseEntry
+          productRef: ProductReference
+        }
+      | {
+          bought: false
+          needsPrice: true
+          item: MarketItem
+          productRef: ProductReference
+          defaultStore: StoreSource
+        }
+      | null => {
       triggerHaptic(15)
       const target = items.find((i) => i.id === id)
       if (!target) return null
@@ -918,31 +933,50 @@ export function useMarketStore(
             : undefined) ?? findProductRefByName(target.name)
 
         const resolvedStore: StoreSource =
-          target.store ?? existingRef?.preferredStore ?? defaultStoreId
+          override?.store ??
+          target.store ??
+          existingRef?.preferredStore ??
+          defaultStoreId
+
+        const effectivePrice = override ? override.price : target.estimatedPrice
+        if (effectivePrice <= 0) {
+          const previewRef: ProductReference = existingRef ?? {
+            id: createRefId(),
+            name: target.name,
+            normalizedName: normalizeItemName(target.name),
+            defaultQuantity: target.quantity || '1',
+            category: target.category,
+            preferredStore: resolvedStore,
+            prices: {},
+            updatedAt: now,
+          }
+          return {
+            bought: false,
+            needsPrice: true,
+            item: target,
+            productRef: previewRef,
+            defaultStore: resolvedStore,
+          }
+        }
 
         let resolvedRef: ProductReference
 
         if (existingRef) {
-          resolvedRef =
-            target.estimatedPrice > 0
-              ? {
-                  ...existingRef,
-                  preferredStore: resolvedStore,
-                  prices: {
-                    ...existingRef.prices,
-                    [resolvedStore]: {
-                      price: target.estimatedPrice,
-                      updatedAt: now,
-                    },
-                  },
-                  updatedAt: now,
-                }
-              : existingRef
-          if (target.estimatedPrice > 0) {
-            setProductRefs((prev) =>
-              prev.map((r) => (r.id === existingRef.id ? resolvedRef : r)),
-            )
+          resolvedRef = {
+            ...existingRef,
+            preferredStore: resolvedStore,
+            prices: {
+              ...existingRef.prices,
+              [resolvedStore]: {
+                price: effectivePrice,
+                updatedAt: now,
+              },
+            },
+            updatedAt: now,
           }
+          setProductRefs((prev) =>
+            prev.map((r) => (r.id === existingRef.id ? resolvedRef : r)),
+          )
         } else {
           const createdId = createRefId()
           resolvedRef = {
@@ -952,30 +986,28 @@ export function useMarketStore(
             defaultQuantity: target.quantity || '1',
             category: target.category,
             preferredStore: resolvedStore,
-            prices:
-              target.estimatedPrice > 0
-                ? {
-                    [resolvedStore]: {
-                      price: target.estimatedPrice,
-                      updatedAt: now,
-                    },
-                  }
-                : {},
+            prices: {
+              [resolvedStore]: {
+                price: effectivePrice,
+                updatedAt: now,
+              },
+            },
             updatedAt: now,
           }
           setProductRefs((prev) => [resolvedRef, ...prev])
         }
 
-        const todayDate = getTodayDateKey()
+        const purchaseDate = override?.purchasedDate || getTodayDateKey()
         const purchaseId = `log-${generateId()}`
         const purchaseEntry: MonthlyPurchaseEntry = {
           id: purchaseId,
-          monthKey: todayDate.slice(0, 7),
-          purchasedDate: todayDate,
+          monthKey: purchaseDate.slice(0, 7),
+          purchasedDate: purchaseDate,
           productRefId: resolvedRef.id,
           productName: target.name,
           store: resolvedStore,
-          price: target.estimatedPrice,
+          price: effectivePrice,
+          qtyNote: override?.qtyNote,
           purchasedAt: now,
         }
 
@@ -986,6 +1018,7 @@ export function useMarketStore(
               ? {
                   ...item,
                   isBought: true,
+                  estimatedPrice: effectivePrice,
                   store: resolvedStore,
                   productRefId: resolvedRef.id,
                   linkedPurchaseId: purchaseId,

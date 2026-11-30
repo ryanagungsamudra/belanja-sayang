@@ -169,6 +169,36 @@ export function App() {
   const quickAddFocusedRef = useRef(false)
   const quickAddExpandedRef = useRef(false)
   const quickAddScrollHiddenRef = useRef(false)
+  const [highlightedItem, setHighlightedItem] = useState<{
+    id: string
+    seq: number
+    tone: 'success' | 'error'
+  } | null>(null)
+  const highlightTimerRef = useRef<number | null>(null)
+  const highlightSeqRef = useRef(0)
+
+  const triggerItemHighlight = useCallback(
+    (id: string, tone: 'success' | 'error' = 'success') => {
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current)
+      }
+      const seq = ++highlightSeqRef.current
+      setHighlightedItem({ id, seq, tone })
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedItem(null)
+        highlightTimerRef.current = null
+      }, 2300)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current)
+      }
+    }
+  }, [])
 
   const revealQuickAddNow = useCallback(() => {
     if (quickAddScrollIdleTimerRef.current) {
@@ -335,6 +365,12 @@ export function App() {
   )
 
   const [purchaseModalOpen, setPurchaseModalOpen] = useState(false)
+  const [purchaseModalFocusPrice, setPurchaseModalFocusPrice] = useState(false)
+  const [pendingBuyItem, setPendingBuyItem] = useState<{
+    itemId: string
+    defaultStore: StoreSource
+  } | null>(null)
+  const pendingBuySavedRef = useRef(false)
   const [purchaseModalRef, setPurchaseModalRef] =
     useState<ProductReference | null>(null)
   const [editingPurchase, setEditingPurchase] =
@@ -383,9 +419,16 @@ export function App() {
     setPurchaseModalOpen(true)
   }, [])
   const handleEditPurchase = useCallback(
-    (ref: ProductReference, entry: MonthlyPurchaseEntry) => {
+    (
+      ref: ProductReference,
+      entry: MonthlyPurchaseEntry,
+      options?: { focusPrice?: boolean },
+    ) => {
+      setPendingBuyItem(null)
+      pendingBuySavedRef.current = false
       setPurchaseModalRef(ref)
       setEditingPurchase(entry)
+      setPurchaseModalFocusPrice(Boolean(options?.focusPrice))
       setPurchaseModalOpen(true)
     },
     [],
@@ -572,6 +615,8 @@ export function App() {
   const handleAddItem = (input: AddItemInput) => {
     const added = store.addItem(input)
     if (added) {
+      triggerItemHighlight(added.id, 'success')
+
       const storeLabel = findStore(store.stores, added.store)?.shortLabel
       showToast(
         `${added.name}${storeLabel ? ` (${storeLabel})` : ''} masuk keranjang`,
@@ -581,16 +626,16 @@ export function App() {
 
   const handleToggleBought = (id: string) => {
     const result = store.toggleBought(id)
-    if (result?.bought) {
-      const chip = formatPurchaseChip(result.purchaseEntry, store.stores)
-      showToast(
-        `${result.purchaseEntry.productName} (${chip}) tercatat di Catatan Bulanan`,
-        {
-          label: 'Ubah harga',
-          onAction: () =>
-            handleEditPurchase(result.productRef, result.purchaseEntry),
-        },
-      )
+    if (result && 'needsPrice' in result && result.needsPrice) {
+      pendingBuySavedRef.current = false
+      setPendingBuyItem({
+        itemId: id,
+        defaultStore: result.defaultStore,
+      })
+      setPurchaseModalRef(result.productRef)
+      setEditingPurchase(null)
+      setPurchaseModalFocusPrice(true)
+      setPurchaseModalOpen(true)
     }
   }
 
@@ -717,6 +762,9 @@ export function App() {
               lastShoppingTrip={lastShoppingTrip}
               syncStatus={store.sync.syncStatus}
               onlineDevices={store.sync.onlineDevices}
+              highlightedItemId={highlightedItem?.id ?? null}
+              highlightSeq={highlightedItem?.seq ?? 0}
+              highlightTone={highlightedItem?.tone ?? 'success'}
               onToggleBought={handleToggleBought}
               onAssignStore={handleAssignCartStore}
               onOpenManageStores={handleOpenManageStores}
@@ -991,8 +1039,30 @@ export function App() {
             stores={store.stores}
             monthKey={store.selectedMonth}
             monthLabel={formatMonthLabel(store.selectedMonth)}
-            onClose={() => setPurchaseModalOpen(false)}
+            autoFocusPrice={purchaseModalFocusPrice}
+            requirePrice={Boolean(pendingBuyItem)}
+            initialStoreOverride={pendingBuyItem?.defaultStore}
+            onClose={() => {
+              if (pendingBuyItem && !pendingBuySavedRef.current) {
+                triggerItemHighlight(pendingBuyItem.itemId, 'error')
+                showToast('Harga wajib diisi untuk menandai item sudah dibeli')
+              }
+              pendingBuySavedRef.current = false
+              setPendingBuyItem(null)
+              setPurchaseModalOpen(false)
+              setPurchaseModalFocusPrice(false)
+            }}
             onAdd={(s, price, qtyNote, purchasedDate) => {
+              if (pendingBuyItem) {
+                pendingBuySavedRef.current = true
+                store.toggleBought(pendingBuyItem.itemId, {
+                  store: s,
+                  price,
+                  qtyNote,
+                  purchasedDate,
+                })
+                return
+              }
               if (!purchaseModalRef) return
               const added = store.addPurchaseEntry({
                 monthKey: store.selectedMonth,
